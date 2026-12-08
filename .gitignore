@@ -1,0 +1,9 @@
+node_modules/
+/dist/
+/build/
+/.vite/
+/_backups/
+/rag_memory/
+.env
+*.bak
+*.log

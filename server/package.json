@@ -1,0 +1,31 @@
+{
+  "name": "asus-local-ai-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nodemon index.js",
+    "start": "node index.js"
+  },
+  "nodemonConfig": {
+    "ignore": [
+      "rag_memory/*",
+      "rag_memory/**"
+    ]
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "multer": "^2.5.0",
+    "openai": "^5.0.0",
+    "pdf-parse": "^2.4.5",
+    "systeminformation": "^5.33.32",
+    "vectra": "^0.15.0",
+    "wavefile": "^11.0.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.10"
+  }
+}
