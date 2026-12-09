@@ -202,8 +202,8 @@ const ALLOWED_EXTENSIONS = new Set([
 ]);
 
 const ALLOWED_PROJECT_ROOTS = [
-  path.resolve("C:\\ASUS-Local-AI"),
-  path.resolve("C:\\Projetos"),
+  path.resolve("/home/fina/ASUS-Local-AI"),
+  path.resolve("/home/fina/Projetos"),
 ];
 
 function resolveSafeProjectPath(targetPath) {
@@ -214,7 +214,7 @@ function resolveSafeProjectPath(targetPath) {
   const trimmed = targetPath.trim();
   const fullPath = path.isAbsolute(trimmed)
     ? path.resolve(trimmed)
-    : path.resolve("C:\\ASUS-Local-AI", trimmed);
+    : path.resolve("/home/fina/ASUS-Local-AI", trimmed);
 
   const matchedRoot = ALLOWED_PROJECT_ROOTS.find(
     (root) => fullPath === root || fullPath.startsWith(root + path.sep),
@@ -444,14 +444,14 @@ const tools = [
     function: {
       name: "index_code_project",
       description:
-        "Lê e indexa na memória RAG todos os arquivos de código de uma pasta ou repositório local do computador (ex: C:\\ASUS-Local-AI).",
+        "Lê e indexa na memória RAG todos os arquivos de código de uma pasta ou repositório local do computador (ex: /home/fina/ASUS-Local-AI).",
       parameters: {
         type: "object",
         properties: {
           folderPath: {
             type: "string",
             description:
-              "O caminho completo da pasta do projeto no Windows (ex: C:\\ASUS-Local-AI).",
+              "O caminho completo da pasta do projeto no Windows (ex: /home/fina/ASUS-Local-AI).",
           },
         },
         required: ["folderPath"],
@@ -481,14 +481,14 @@ const tools = [
     function: {
       name: "list_project_files",
       description:
-        "Lista todos os arquivos e pastas de um projeto dentro de C:\\ASUS-Local-AI ou C:\\Projetos.",
+        "Lista todos os arquivos e pastas de um projeto dentro de /home/fina/ASUS-Local-AI ou /home/fina/Projetos.",
       parameters: {
         type: "object",
         properties: {
           folderPath: {
             type: "string",
             description:
-              "Caminho completo da pasta do projeto (ex: C:\\ASUS-Local-AI ou C:\\Projetos\\meu-app).",
+              "Caminho completo da pasta do projeto (ex: /home/fina/ASUS-Local-AI ou /home/fina/Projetos\\meu-app).",
           },
         },
         required: ["folderPath"],
@@ -500,14 +500,14 @@ const tools = [
     function: {
       name: "read_project_file",
       description:
-        "Lê o conteúdo completo de um arquivo de código dentro de C:\\ASUS-Local-AI ou C:\\Projetos antes de alterá-lo.",
+        "Lê o conteúdo completo de um arquivo de código dentro de /home/fina/ASUS-Local-AI ou /home/fina/Projetos antes de alterá-lo.",
       parameters: {
         type: "object",
         properties: {
           filePath: {
             type: "string",
             description:
-              "Caminho completo ou relativo do arquivo (ex: C:\\ASUS-Local-AI\\client\\src\\App.jsx).",
+              "Caminho completo ou relativo do arquivo (ex: /home/fina/ASUS-Local-AI\\client\\src\\App.jsx).",
           },
         },
         required: ["filePath"],
@@ -526,7 +526,7 @@ const tools = [
           filePath: {
             type: "string",
             description:
-              "Caminho completo ou relativo do arquivo a ser salvo (ex: C:\\ASUS-Local-AI\\client\\src\\App.jsx).",
+              "Caminho completo ou relativo do arquivo a ser salvo (ex: /home/fina/ASUS-Local-AI\\client\\src\\App.jsx).",
           },
           newContent: {
             type: "string",
@@ -561,7 +561,7 @@ const tools = [
     function: {
       name: "run_terminal_command",
       description:
-        "Executa um comando no terminal Windows (cmd/PowerShell) dentro de C:\\ASUS-Local-AI ou C:\\Projetos após aprovação explícita do usuário na interface.",
+        "Executa um comando no terminal Windows (cmd/PowerShell) dentro de /home/fina/ASUS-Local-AI ou /home/fina/Projetos após aprovação explícita do usuário na interface.",
       parameters: {
         type: "object",
         properties: {
@@ -573,7 +573,7 @@ const tools = [
           cwd: {
             type: "string",
             description:
-              "Diretório onde o comando será executado (deve estar dentro de C:\\ASUS-Local-AI ou C:\\Projetos).",
+              "Diretório onde o comando será executado (deve estar dentro de /home/fina/ASUS-Local-AI ou /home/fina/Projetos).",
           },
         },
         required: ["command"],
@@ -814,7 +814,7 @@ async function executeLocalTool(name, args, sendEvent) {
         });
       }
 
-      const targetCwd = args.cwd ? args.cwd.trim() : "C:\\Projetos";
+      const targetCwd = args.cwd ? args.cwd.trim() : "/home/fina/Projetos";
       const { fullPath: safeCwd } = resolveSafeProjectPath(targetCwd);
 
       await fsPromises.mkdir(safeCwd, { recursive: true });
@@ -1190,13 +1190,13 @@ const TOOLS_SYSTEM_INSTRUCTIONS = `Você possui ferramentas reais no sistema loc
 - Alterar o plano de energia (set_power_plan)
 - Indexar pastas de projetos de código locais (index_code_project)
 - Listar ou limpar os arquivos e projetos salvos na memória RAG (list_indexed_sources)
-- Listar arquivos de projetos em C:\\ASUS-Local-AI ou C:\\Projetos (list_project_files)
+- Listar arquivos de projetos em /home/fina/ASUS-Local-AI ou /home/fina/Projetos (list_project_files)
 - Ler o conteúdo de arquivos de código locais (read_project_file)
 - Editar e salvar arquivos de projeto criando backup automático em _backups (write_project_file_with_backup)
 - Restaurar o último backup de um arquivo caso necessário (restore_latest_backup)
-- Executar comandos no terminal Windows dentro de C:\\ASUS-Local-AI ou C:\\Projetos mediante aprovação do usuário (run_terminal_command)
+- Executar comandos no terminal Windows dentro de /home/fina/ASUS-Local-AI ou /home/fina/Projetos mediante aprovação do usuário (run_terminal_command)
 
-Sempre que o usuário pedir para ler, criar ou editar arquivos em C:\\ASUS-Local-AI ou C:\\Projetos, use read_project_file primeiro e depois write_project_file_with_backup. Quando precisar executar comandos no terminal (npm, node, git, scripts), use run_terminal_command.`;
+Sempre que o usuário pedir para ler, criar ou editar arquivos em /home/fina/ASUS-Local-AI ou /home/fina/Projetos, use read_project_file primeiro e depois write_project_file_with_backup. Quando precisar executar comandos no terminal (npm, node, git, scripts), use run_terminal_command.`;
 
 // Rota principal de Chat com RAG + Tool Calling + Streaming (SSE)
 async function handleChatStream(req, res) {

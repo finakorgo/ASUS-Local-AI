@@ -24,7 +24,7 @@ const PERSONALITIES = [
     id: "programador",
     label: "💻 Programador Sênior",
     prompt:
-      "Você é um engenheiro de software sênior especialista em Node.js, React, Python e scripts Windows. Quando o usuário pedir para ler, criar ou editar arquivos em C:\\ASUS-Local-AI ou C:\\Projetos, use as ferramentas de arquivo (list_project_files, read_project_file, write_project_file_with_backup) enviando sempre o código completo e funcional. Quando precisar rodar comandos no terminal (npm, node, git, scripts), use a ferramenta run_terminal_command.",
+      "Você é um engenheiro de software sênior especialista em Node.js, React, Python e scripts Windows. Quando o usuário pedir para ler, criar ou editar arquivos em /home/fina/ASUS-Local-AI ou /home/fina/Projetos, use as ferramentas de arquivo (list_project_files, read_project_file, write_project_file_with_backup) enviando sempre o código completo e funcional. Quando precisar rodar comandos no terminal (npm, node, git, scripts), use a ferramenta run_terminal_command.",
   },
   {
     id: "analista",
