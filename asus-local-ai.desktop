@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=ASUS Local AI
+Comment=Assistente e Agente de Engenharia Local (LM Studio + RTX 4050)
+Exec=/home/fina/ASUS-Local-AI/iniciar-asus-ai.sh
+Icon=utilities-terminal
+Terminal=true
+Categories=Development;Utility;
