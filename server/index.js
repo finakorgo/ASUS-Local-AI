@@ -1145,18 +1145,26 @@ app.post("/api/transcribe", upload.single("audio"), async (req, res) => {
 });
 
 // ==========================================
-// SÍNTESE DE VOZ NEURAL (EDGE-TTS)
+// SÍNTESE DE VOZ NEURAL (EDGE-TTS) + REPRODUÇÃO VIA FFPLAY
 // Vozes pt-BR disponíveis:
 // - "pt-BR-AntonioNeural" (Masculina natural)
 // - "pt-BR-FranciscaNeural" (Feminina natural)
 // - "pt-BR-ThalitaNeural" (Feminina jovem)
 // ==========================================
 const TTS_VOICE = process.env.TTS_VOICE || "pt-BR-AntonioNeural";
+let activeTtsProcess = null;
 let activeTtsTempFile = null;
 
 async function stopActiveTts() {
+  if (activeTtsProcess) {
+    try {
+      activeTtsProcess.kill();
+    } catch {}
+    activeTtsProcess = null;
+  }
+
   await execAsync(
-    `powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object { $_.CommandLine -like '*MediaPlayer*' -or $_.CommandLine -like '*SpeechSynthesizer*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"`,
+    `powershell -NoProfile -Command "Get-Process ffplay -ErrorAction SilentlyContinue | Stop-Process -Force"`,
   ).catch(() => {});
 
   if (activeTtsTempFile) {
@@ -1200,21 +1208,21 @@ app.post("/api/speak", async (req, res) => {
 
     await tts.ttsPromise(cleanText, tempMp3);
 
-    const psPlayScript = `
-      Add-Type -AssemblyName presentationCore
-      $player = New-Object System.Windows.Media.MediaPlayer
-      $player.Open([Uri]'${tempMp3.replace(/'/g, "''")}')
-      $player.Play()
-      Start-Sleep -Milliseconds 300
-      while ($player.Position -lt $player.NaturalDuration.TimeSpan -and $player.NaturalDuration.HasTimeSpan) {
-        Start-Sleep -Milliseconds 200
-      }
-      $player.Close()
-      Remove-Item -LiteralPath '${tempMp3.replace(/'/g, "''")}' -Force -ErrorAction SilentlyContinue
-    `;
+    const stat = await fsPromises.stat(tempMp3).catch(() => null);
+    if (!stat || stat.size === 0) {
+      throw new Error("Arquivo de áudio MP3 gerado está vazio.");
+    }
 
-    const encodedCommand = Buffer.from(psPlayScript, "utf16le").toString("base64");
-    exec(`powershell -NoProfile -STA -EncodedCommand ${encodedCommand}`);
+    activeTtsProcess = exec(
+      `ffplay -nodisp -autoexit -loglevel quiet "${tempMp3}"`,
+      async () => {
+        activeTtsProcess = null;
+        await fsPromises.unlink(tempMp3).catch(() => {});
+        if (activeTtsTempFile === tempMp3) {
+          activeTtsTempFile = null;
+        }
+      },
+    );
 
     res.json({ status: "falando", voice: selectedVoice });
   } catch (error) {
