@@ -1,0 +1,44 @@
+# Ambientes virtuais e pacotes Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Dependências e builds Frontend (React / Node)
+node_modules/
+dist/
+build/
+.next/
+.vite/
+coverage/
+
+# Modelos de IA, pesos e arquivos de mídia pesados
+*.gguf
+*.onnx
+*.bin
+*.safetensors
+*.pt
+*.pth
+*.wav
+*.mp3
+*.ogg
+models/
+weights/
+checkpoints/
+
+# Arquivos de sistema, Git e logs
+.git/
+.vscode/
+.idea/
+*.log
+*.tmp
+*.db
+*.sqlite3
+package-lock.json
+yarn.lock
+pnpm-lock.yaml

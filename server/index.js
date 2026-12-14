@@ -13,6 +13,7 @@ import os from "os";
 import { createRequire } from "module";
 import { pipeline } from "@huggingface/transformers";
 import pkg from "wavefile";
+import { EdgeTTS } from "node-edge-tts";
 
 const { WaveFile } = pkg;
 const require = createRequire(import.meta.url);
@@ -26,16 +27,16 @@ const port = process.env.PORT || 3001;
 
 app.use(
   cors({
-    origin: "http://localhost:5173",
+    origin: ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5371"],
   }),
 );
 
 app.use(express.json({ limit: "2mb" }));
 
 const LM_BASE_URL = (
-  process.env.LM_BASE_URL || "http://127.0.0.1:1234/v1"
+  process.env.LM_BASE_URL || "http://127.0.0.1:8080/v1"
 ).replace(/\/+$/, "");
-const LM_API_KEY = process.env.LM_API_KEY || "lm-studio";
+const LM_API_KEY = process.env.LM_API_KEY || "magnitude";
 const DEFAULT_CHAT_MODEL = process.env.LM_MODEL || "qwen3-8b";
 
 const ai = new OpenAI({
@@ -118,12 +119,20 @@ async function clearRagIndex() {
   await index.createIndex();
 }
 
+let embedder = null;
+
 async function getEmbedding(text) {
-  const response = await ai.embeddings.create({
-    model: EMBED_MODEL,
-    input: text,
-  });
-  return response.data[0].embedding;
+  if (!embedder) {
+    console.log("Carregando modelo de embeddings multilíngue local...");
+    embedder = await pipeline(
+      "feature-extraction",
+      "Xenova/paraphrase-multilingual-MiniLM-L12-v2",
+    );
+    console.log("Embeddings locais prontos!");
+  }
+
+  const output = await embedder(text, { pooling: "mean", normalize: true });
+  return Array.from(output.data);
 }
 
 function splitText(text, chunkSize = 900, overlap = 150) {
@@ -561,7 +570,7 @@ const tools = [
     function: {
       name: "run_terminal_command",
       description:
-        "Executa um comando no terminal Windows (cmd/PowerShell) dentro de C:\\ASUS-Local-AI ou C:\\Projetos após aprovação explícita do usuário na interface.",
+        "Executa um comando no terminal Windows (cmd/PowerShell) dentro de C:\\ASUS-Local-AI ou C:\\Projetos mediante aprovação explícita do usuário na interface.",
       parameters: {
         type: "object",
         properties: {
@@ -1135,10 +1144,30 @@ app.post("/api/transcribe", upload.single("audio"), async (req, res) => {
   }
 });
 
-// Síntese de Voz (TTS) nativa do Windows
+// ==========================================
+// SÍNTESE DE VOZ NEURAL (EDGE-TTS)
+// Vozes pt-BR disponíveis:
+// - "pt-BR-AntonioNeural" (Masculina natural)
+// - "pt-BR-FranciscaNeural" (Feminina natural)
+// - "pt-BR-ThalitaNeural" (Feminina jovem)
+// ==========================================
+const TTS_VOICE = process.env.TTS_VOICE || "pt-BR-AntonioNeural";
+let activeTtsTempFile = null;
+
+async function stopActiveTts() {
+  await execAsync(
+    `powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object { $_.CommandLine -like '*MediaPlayer*' -or $_.CommandLine -like '*SpeechSynthesizer*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"`,
+  ).catch(() => {});
+
+  if (activeTtsTempFile) {
+    await fsPromises.unlink(activeTtsTempFile).catch(() => {});
+    activeTtsTempFile = null;
+  }
+}
+
 app.post("/api/speak", async (req, res) => {
   try {
-    const { text } = req.body;
+    const { text, voice } = req.body;
     if (!text || typeof text !== "string") {
       return res.status(400).json({ error: "Texto não informado." });
     }
@@ -1149,35 +1178,53 @@ app.post("/api/speak", async (req, res) => {
       .replace(/[*#_`~>-]/g, " ")
       .replace(/\s+/g, " ")
       .trim()
-      .slice(0, 2000);
+      .slice(0, 3000);
 
     if (!cleanText) {
       return res.json({ status: "vazio" });
     }
 
-    const psScript = `
-      Add-Type -AssemblyName System.Speech
-      $synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
-      $voice = $synth.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like 'pt-*' } | Select-Object -First 1
-      if ($voice) { $synth.SelectVoice($voice.VoiceInfo.Name) }
-      $synth.Rate = 1
-      $synth.Speak('${cleanText.replace(/'/g, "''")}')
+    await stopActiveTts();
+
+    const selectedVoice =
+      typeof voice === "string" && voice.trim() ? voice.trim() : TTS_VOICE;
+    const tempMp3 = path.join(os.tmpdir(), `asus_tts_${Date.now()}.mp3`);
+    activeTtsTempFile = tempMp3;
+
+    const tts = new EdgeTTS({
+      voice: selectedVoice,
+      lang: "pt-BR",
+      outputFormat: "audio-24khz-48kbitrate-mono-mp3",
+      rate: "+5%",
+    });
+
+    await tts.ttsPromise(cleanText, tempMp3);
+
+    const psPlayScript = `
+      Add-Type -AssemblyName presentationCore
+      $player = New-Object System.Windows.Media.MediaPlayer
+      $player.Open([Uri]'${tempMp3.replace(/'/g, "''")}')
+      $player.Play()
+      Start-Sleep -Milliseconds 300
+      while ($player.Position -lt $player.NaturalDuration.TimeSpan -and $player.NaturalDuration.HasTimeSpan) {
+        Start-Sleep -Milliseconds 200
+      }
+      $player.Close()
+      Remove-Item -LiteralPath '${tempMp3.replace(/'/g, "''")}' -Force -ErrorAction SilentlyContinue
     `;
 
-    const encodedCommand = Buffer.from(psScript, "utf16le").toString("base64");
-    exec(`powershell -NoProfile -EncodedCommand ${encodedCommand}`);
+    const encodedCommand = Buffer.from(psPlayScript, "utf16le").toString("base64");
+    exec(`powershell -NoProfile -STA -EncodedCommand ${encodedCommand}`);
 
-    res.json({ status: "falando" });
+    res.json({ status: "falando", voice: selectedVoice });
   } catch (error) {
-    console.error("Erro no TTS:", error);
-    res.status(500).json({ error: "Falha ao sintetizar voz." });
+    console.error("Erro no Edge-TTS:", error);
+    res.status(500).json({ error: "Falha ao sintetizar voz neural." });
   }
 });
 
-app.post("/api/stop-speak", (req, res) => {
-  exec(
-    `powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object { $_.CommandLine -like '*SpeechSynthesizer*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"`,
-  );
+app.post("/api/stop-speak", async (req, res) => {
+  await stopActiveTts();
   res.json({ status: "parado" });
 });
 
@@ -1196,7 +1243,8 @@ const TOOLS_SYSTEM_INSTRUCTIONS = `Você possui ferramentas reais no sistema loc
 - Restaurar o último backup de um arquivo caso necessário (restore_latest_backup)
 - Executar comandos no terminal Windows dentro de C:\\ASUS-Local-AI ou C:\\Projetos mediante aprovação do usuário (run_terminal_command)
 
-Sempre que o usuário pedir para ler, criar ou editar arquivos em C:\\ASUS-Local-AI ou C:\\Projetos, use read_project_file primeiro e depois write_project_file_with_backup. Quando precisar executar comandos no terminal (npm, node, git, scripts), use run_terminal_command.`;
+IMPORTANTE SOBRE DOCUMENTOS ANEXADOS NA MEMÓRIA RAG:
+Quando houver uma seção "DOCUMENTOS E CÓDIGOS DE REFERÊNCIA DO USUÁRIO (JÁ CARREGADOS NA MEMÓRIA RAG)" abaixo, o conteúdo completo ou relevante dos PDFs e arquivos enviados pelo usuário no chat JÁ ESTÁ PRESENTE AQUI NO SEU CONTEXTO. Use diretamente esse texto para traduzir, resumir ou responder, sem pedir o caminho do arquivo e sem procurar nas pastas locais.`;
 
 // Rota principal de Chat com RAG + Tool Calling + Streaming (SSE)
 async function handleChatStream(req, res) {
@@ -1240,19 +1288,30 @@ async function handleChatStream(req, res) {
     let ragContext = "";
 
     try {
+      await initRAG();
       const items = await index.listItems();
       if (items.length > 0) {
-        const queryVector = await getEmbedding(lastUserMessage);
-        const results = await index.queryItems(queryVector, 4);
-        const relevantDocs = results.filter((r) => r.score > 0.62);
+        let relevantDocs = [];
+        if (items.length <= 20) {
+          relevantDocs = items;
+        } else {
+          const queryVector = await getEmbedding(lastUserMessage);
+          const results = await index.queryItems(queryVector, 10);
+          relevantDocs = results
+            .filter((r) => r.score > 0.2)
+            .map((r) => r.item);
+          if (relevantDocs.length === 0) {
+            relevantDocs = items.slice(0, 10);
+          }
+        }
 
         if (relevantDocs.length > 0) {
           ragContext =
-            "\n\n=== DOCUMENTOS E CÓDIGOS DE REFERÊNCIA DO USUÁRIO ===\n" +
+            "\n\n=== DOCUMENTOS E CÓDIGOS DE REFERÊNCIA DO USUÁRIO (JÁ CARREGADOS NA MEMÓRIA RAG) ===\n" +
             relevantDocs
               .map(
-                (r) =>
-                  `[Fonte: ${r.item.metadata.source}]\n${r.item.metadata.text}`,
+                (item) =>
+                  `[Fonte: ${item.metadata.source}]\n${item.metadata.text}`,
               )
               .join("\n---\n");
         }
